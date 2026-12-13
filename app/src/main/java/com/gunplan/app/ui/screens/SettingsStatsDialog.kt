@@ -18,39 +18,68 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gunplan.app.data.AppData
 import com.gunplan.app.data.TaskCategory
 import com.gunplan.app.data.ThemeMode
+import com.gunplan.app.sync.SyncConfig
+import com.gunplan.app.sync.SyncDirection
 import com.gunplan.app.ui.components.color
 import com.gunplan.app.ui.util.DateTimeUtils
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun SettingsStatsDialog(
     data: AppData,
+    syncConfig: SyncConfig,
+    isSyncing: Boolean,
     hasNotificationPermission: Boolean,
     onSelectTheme: (ThemeMode) -> Unit,
+    onSaveSyncConfig: (token: String, gistId: String, autoSync: Boolean) -> Unit,
+    onToggleAutoSync: (Boolean) -> Unit,
+    onSyncNow: (SyncDirection) -> Unit,
+    onDisconnectSync: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -70,6 +99,20 @@ fun SettingsStatsDialog(
     val totalTasks = data.hourlyTasks.size
     val totalDoneTasks = data.hourlyTasks.count { it.isCompleted }
     val weeklyStudyMinutes = data.studyBlocks.sumOf { (it.endMinute - it.startMinute).coerceAtLeast(0) }
+
+    var tokenInput by remember(syncConfig.token) { mutableStateOf(syncConfig.token) }
+    var gistIdInput by remember(syncConfig.gistId) { mutableStateOf(syncConfig.gistId) }
+    var autoSyncInput by remember(syncConfig.autoSync) { mutableStateOf(syncConfig.autoSync) }
+    var showToken by remember { mutableStateOf(false) }
+
+    val lastSyncFormatted = remember(syncConfig.lastSyncMillis) {
+        if (syncConfig.lastSyncMillis <= 0L) "" else {
+            val ldt = Instant.ofEpochMilli(syncConfig.lastSyncMillis)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDateTime()
+            ldt.format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -95,11 +138,168 @@ fun SettingsStatsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Ayarlar & İstatistikler",
+                        text = "Ayarlar & Senkronizasyon",
                         style = MaterialTheme.typography.headlineSmall
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(imageVector = Icons.Rounded.Close, contentDescription = "Kapat")
+                    }
+                }
+
+                // Cloud Sync Card (PC + Phone via Secret GitHub Gist)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .border(
+                            1.dp,
+                            if (syncConfig.isConfigured) Color(0xFF10B981).copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                            RoundedCornerShape(18.dp)
+                        )
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (syncConfig.isConfigured) Icons.Rounded.CloudDone else Icons.Rounded.CloudSync,
+                                contentDescription = null,
+                                tint = if (syncConfig.isConfigured) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
+                            )
+                            Column {
+                                Text("PC & Telefon Bulut Eşitleme", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = if (syncConfig.isConfigured) {
+                                        if (lastSyncFormatted.isNotBlank()) "Bağlı • Son: $lastSyncFormatted" else "Bağlı (Gizli Gist)"
+                                    } else {
+                                        "Gizli GitHub Gist ile otomatik eşitle"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (syncConfig.isConfigured) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (isSyncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        }
+                    }
+
+                    Text(
+                        text = "Aynı GitHub Token'ını hem PC Web arayüzüne (emnark.github.io/GunPlan) hem buraya gir; gizli yedeğin otomatik bulunup eşitlenir.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = tokenInput,
+                        onValueChange = { tokenInput = it },
+                        label = { Text("GitHub Token (gist yetkili)") },
+                        placeholder = { Text("ghp_... veya github_pat_...") },
+                        singleLine = true,
+                        visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showToken = !showToken }) {
+                                Icon(
+                                    imageVector = if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "Göster/Gizle"
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = gistIdInput,
+                        onValueChange = { gistIdInput = it },
+                        label = { Text("Gist ID (boş bırakabilirsin, otomatik bulunur)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Otomatik eşitleme", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = autoSyncInput,
+                            onCheckedChange = {
+                                autoSyncInput = it
+                                if (syncConfig.isConfigured) onToggleAutoSync(it)
+                            }
+                        )
+                    }
+
+                    Button(
+                        enabled = !isSyncing && tokenInput.trim().isNotEmpty(),
+                        onClick = { onSaveSyncConfig(tokenInput.trim(), gistIdInput.trim(), autoSyncInput) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (syncConfig.isConfigured) "Kaydet & Şimdi Eşitle" else "Bağlan & Eşitle")
+                    }
+
+                    if (syncConfig.isConfigured) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                enabled = !isSyncing,
+                                onClick = { onSyncNow(SyncDirection.FORCE_PULL) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Buluttan Al", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                enabled = !isSyncing,
+                                onClick = { onSyncNow(SyncDirection.FORCE_PUSH) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Buluta At", maxLines = 1)
+                            }
+                        }
+
+                        if (syncConfig.lastSyncMessage.isNotBlank()) {
+                            Text(
+                                text = "Durum: ${syncConfig.lastSyncMessage}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        TextButton(
+                            onClick = {
+                                tokenInput = ""
+                                gistIdInput = ""
+                                onDisconnectSync()
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Icon(Icons.Rounded.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Bulut Bağlantısını Kes")
+                        }
                     }
                 }
 
@@ -229,7 +429,7 @@ fun SettingsStatsDialog(
                     }
                 }
 
-                // Backup & Restore section
+                // Offline Backup & Restore section
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -239,9 +439,9 @@ fun SettingsStatsDialog(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Offline Yedekleme (JSON)", style = MaterialTheme.typography.titleMedium)
+                    Text("Offline JSON Yedekleme", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Tüm verilerin cihazda güvenle saklanır. Tek tuşla JSON yedeği kaydedebilir veya başka bir cihazdan geri yükleyebilirsin.",
+                        text = "İstersen bulut dışında dosya olarak da tek tuşla JSON yedeği alabilir veya geri yükleyebilirsin.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

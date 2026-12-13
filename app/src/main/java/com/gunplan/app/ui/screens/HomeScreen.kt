@@ -26,14 +26,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAlarm
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +73,9 @@ import java.time.LocalTime
 @Composable
 fun HomeScreen(
     data: AppData,
+    isCloudConnected: Boolean,
+    isSyncing: Boolean,
+    onSyncClick: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     onQuickAddTask: () -> Unit,
@@ -144,7 +150,28 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IconButton(
+                        onClick = onSyncClick,
+                        enabled = !isSyncing,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isCloudConnected) Icons.Rounded.Sync else Icons.Rounded.CloudOff,
+                                contentDescription = "Bulut Eşitle",
+                                tint = if (isCloudConnected) Color(0xFF10B981) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onToggleTheme,
                         modifier = Modifier

@@ -15,3 +15,10 @@
 -keepclasseswithmembers class com.gunplan.app.data.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.gunplan.app.sync.**$$serializer { *; }
+-keepclassmembers class com.gunplan.app.sync.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.gunplan.app.sync.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}

@@ -26,22 +26,28 @@ class AppRepository(private val context: Context) {
     private val _data = MutableStateFlow(loadFromDisk())
     val data: StateFlow<AppData> = _data.asStateFlow()
 
+    var onLocalDataChanged: (() -> Unit)? = null
+
     private fun loadFromDisk(): AppData {
         return try {
             if (!dataFile.exists()) {
-                AppData()
+                AppData(lastUpdatedMillis = 0L)
             } else {
                 val raw = dataFile.readText(Charsets.UTF_8)
-                if (raw.isBlank()) AppData() else json.decodeFromString<AppData>(raw)
+                if (raw.isBlank()) AppData(lastUpdatedMillis = 0L) else json.decodeFromString<AppData>(raw)
             }
         } catch (_: Exception) {
-            AppData()
+            AppData(lastUpdatedMillis = 0L)
         }
     }
 
-    private fun saveToDisk(newData: AppData) {
+    private fun saveToDisk(newData: AppData, preserveTimestamp: Boolean = false, triggerSync: Boolean = true) {
         synchronized(lock) {
-            val updated = newData.copy(lastUpdatedMillis = System.currentTimeMillis())
+            val updated = if (preserveTimestamp) {
+                newData
+            } else {
+                newData.copy(lastUpdatedMillis = System.currentTimeMillis())
+            }
             val tmpFile = File(context.filesDir, "gunplan_data.json.tmp")
             tmpFile.writeText(json.encodeToString(updated), Charsets.UTF_8)
             if (dataFile.exists()) {
@@ -54,6 +60,13 @@ class AppRepository(private val context: Context) {
             _data.value = updated
             NotificationHelper.rescheduleAll(context, updated)
         }
+        if (triggerSync) {
+            onLocalDataChanged?.invoke()
+        }
+    }
+
+    fun applyCloudData(remoteData: AppData) {
+        saveToDisk(remoteData, preserveTimestamp = true, triggerSync = false)
     }
 
     fun setThemeMode(mode: ThemeMode) {

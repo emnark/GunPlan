@@ -13,11 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.School
+import com.gunplan.app.sync.SyncDirection
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +79,8 @@ private fun GunPlanRoot(vm: GunPlanViewModel = viewModel()) {
     val selectedTab by vm.selectedTab.collectAsState()
     val selectedDateIso by vm.selectedDateIso.collectAsState()
     val selectedStudyDay by vm.selectedStudyDay.collectAsState()
+    val syncConfig by vm.syncConfig.collectAsState()
+    val isSyncing by vm.isSyncing.collectAsState()
 
     var hasNotifPerm by remember {
         mutableStateOf(NotificationHelper.hasNotificationPermission(context))
@@ -175,7 +178,7 @@ private fun GunPlanRoot(vm: GunPlanViewModel = viewModel()) {
                         Triple(AppTab.HOME, "Ana Sayfa", Icons.Rounded.Home),
                         Triple(AppTab.DAILY, "Günlük", Icons.Rounded.CalendarToday),
                         Triple(AppTab.STUDY, "Ders", Icons.Rounded.School),
-                        Triple(AppTab.EVENTS, "Önemli", Icons.Rounded.EventNote)
+                        Triple(AppTab.EVENTS, "Önemli", Icons.AutoMirrored.Rounded.EventNote)
                     )
                     navItems.forEach { (tab, label, icon) ->
                         NavigationBarItem(
@@ -225,6 +228,17 @@ private fun GunPlanRoot(vm: GunPlanViewModel = viewModel()) {
                 when (selectedTab) {
                     AppTab.HOME -> HomeScreen(
                         data = appData,
+                        isCloudConnected = syncConfig.isConfigured,
+                        isSyncing = isSyncing,
+                        onSyncClick = {
+                            if (!syncConfig.isConfigured) {
+                                showSettingsDialog = true
+                            } else {
+                                vm.syncNow(SyncDirection.SMART) { _, msg ->
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            }
+                        },
                         onToggleTheme = { vm.toggleDarkLight() },
                         onOpenSettings = { showSettingsDialog = true },
                         onQuickAddTask = {
@@ -331,8 +345,25 @@ private fun GunPlanRoot(vm: GunPlanViewModel = viewModel()) {
         if (showSettingsDialog) {
             SettingsStatsDialog(
                 data = appData,
+                syncConfig = syncConfig,
+                isSyncing = isSyncing,
                 hasNotificationPermission = hasNotifPerm,
                 onSelectTheme = { vm.setThemeMode(it) },
+                onSaveSyncConfig = { token, gistId, autoSync ->
+                    vm.saveSyncConfigAndSync(token, gistId, autoSync) { _, msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
+                },
+                onToggleAutoSync = { vm.updateAutoSync(it) },
+                onSyncNow = { dir ->
+                    vm.syncNow(dir) { _, msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
+                },
+                onDisconnectSync = {
+                    vm.disconnectCloudSync()
+                    scope.launch { snackbarHostState.showSnackbar("Bulut bağlantısı kesildi.") }
+                },
                 onExportBackup = triggerExportBackup,
                 onImportBackup = { importLauncher.launch(arrayOf("application/json", "*/*")) },
                 onRequestNotificationPermission = {

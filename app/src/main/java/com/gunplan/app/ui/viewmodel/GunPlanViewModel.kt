@@ -2,16 +2,23 @@ package com.gunplan.app.ui.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.gunplan.app.GunPlanApp
 import com.gunplan.app.data.AppData
 import com.gunplan.app.data.HourlyTask
 import com.gunplan.app.data.ImportantEvent
 import com.gunplan.app.data.StudyBlock
 import com.gunplan.app.data.ThemeMode
+import com.gunplan.app.sync.GitHubGistSync
+import com.gunplan.app.sync.SyncConfig
+import com.gunplan.app.sync.SyncDirection
 import com.gunplan.app.ui.util.DateTimeUtils
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 enum class AppTab(val label: String) {
@@ -24,6 +31,7 @@ enum class AppTab(val label: String) {
 class GunPlanViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = (application as GunPlanApp).repository
+    private val gistSync = GitHubGistSync(application)
 
     val appData: StateFlow<AppData> = repository.data
 
@@ -35,6 +43,77 @@ class GunPlanViewModel(application: Application) : AndroidViewModel(application)
 
     private val _selectedStudyDay = MutableStateFlow(LocalDate.now().dayOfWeek.value)
     val selectedStudyDay: StateFlow<Int> = _selectedStudyDay.asStateFlow()
+
+    private val _syncConfig = MutableStateFlow(gistSync.loadConfig())
+    val syncConfig: StateFlow<SyncConfig> = _syncConfig.asStateFlow()
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private var autoSyncJob: Job? = null
+
+    init {
+        repository.onLocalDataChanged = {
+            scheduleAutoSync()
+        }
+        // Smart sync on startup if configured
+        if (_syncConfig.value.isConfigured && _syncConfig.value.autoSync) {
+            syncNow(SyncDirection.SMART)
+        }
+    }
+
+    private fun scheduleAutoSync() {
+        val cfg = _syncConfig.value
+        if (!cfg.isConfigured || !cfg.autoSync) return
+        autoSyncJob?.cancel()
+        autoSyncJob = viewModelScope.launch {
+            delay(1_500L)
+            syncNow(SyncDirection.SMART)
+        }
+    }
+
+    fun saveSyncConfigAndSync(
+        token: String,
+        gistId: String,
+        autoSync: Boolean,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        gistSync.saveConfig(token, gistId, autoSync)
+        _syncConfig.value = gistSync.loadConfig()
+        syncNow(SyncDirection.SMART, onComplete)
+    }
+
+    fun updateAutoSync(enabled: Boolean) {
+        val current = _syncConfig.value
+        gistSync.saveConfig(current.token, current.gistId, enabled)
+        _syncConfig.value = gistSync.loadConfig()
+    }
+
+    fun disconnectCloudSync() {
+        autoSyncJob?.cancel()
+        gistSync.clearConfig()
+        _syncConfig.value = gistSync.loadConfig()
+    }
+
+    fun syncNow(
+        direction: SyncDirection = SyncDirection.SMART,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val result = gistSync.sync(appData.value, direction)
+                if (result.success && result.updatedData != null) {
+                    repository.applyCloudData(result.updatedData)
+                }
+                _syncConfig.value = gistSync.loadConfig()
+                onComplete?.invoke(result.success, result.message)
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
 
     fun selectTab(tab: AppTab) {
         _selectedTab.value = tab

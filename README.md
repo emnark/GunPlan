@@ -28,9 +28,15 @@
   - Hesap veya internet gerektirmez; tek tuşla JSON yedek al / geri yükle
   - Son 7 günlük tamamlanma grafiği ve kategori dağılımı
 
+## PC & Telefon Bulut Eşitleme (v1.1.0)
+
+- **PC Web Arayüzü**: [https://emnark.github.io/GunPlan/](https://emnark.github.io/GunPlan/)
+- Bilgisayardan tarayıcıyla saatlik görevlerini, ders programını ve önemli günlerini rahatça düzenle; verilerin **sadece sana özel Gizli (Secret) GitHub Gist** içinde saklanır.
+- Aynı `gist` yetkili GitHub Token'ını hem PC Web arayüzüne hem telefondaki **GünPlan > Ayarlar** ekranına girdiğinde iki cihaz otomatik olarak iki yönlü eşitlenir ve telefon bildirimlerin otomatik kurulur.
+
 ## APK İndirme
 
-En güncel kurulum dosyasını (**`GunPlan-v1.0.0.apk`**) bu reponun **[Releases](../../releases/latest)** sayfasından doğrudan telefonuna indirip kurabilirsin.
+En güncel kurulum dosyasını (**`GunPlan-v1.1.0.apk`**) bu reponun **[Releases](../../releases/latest)** sayfasından doğrudan telefonuna indirip kurabilirsin.
 
 ## Derleme (Geliştiriciler İçin)
 
